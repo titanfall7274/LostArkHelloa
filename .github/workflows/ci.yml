@@ -2,11 +2,13 @@ name: CI
 on:
   pull_request:
     branches: [main]
+    types: [opened, edited, reopened, synchronize]
   push:
     branches: [main]
 
 permissions:
   contents: read
+  issues: read
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -18,6 +20,28 @@ jobs:
     name: Format, Lint & Test
     timeout-minutes: 10
     steps:
+      - name: Require Closes for an open issue in this repository
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Read the body as data. The check does not execute any code from the PR.
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf8") as event:
+              body = json.load(event)["pull_request"]["body"] or ""
+          body = re.sub(r"<!--.*?(?:-->|$)", "", body, flags=re.S)
+          body = re.sub(r"(?ms)^[ ]{0,3}(`{3,}|~{3,}).*?(?:^ *\1|\Z)", "", body)
+          numbers = set(re.findall(r"(?im)^ {0,3}Closes #([1-9][0-9]*)[ \t]*\r?$", body))
+          if not numbers or re.search(r"(?i)\bRefs\s+#", body):
+              raise SystemExit("PR 본문에 완료할 이슈를 Closes #번호 형식으로 한 줄씩 적어 주세요.")
+          for number in numbers:
+              api = f"repos/{os.environ['GITHUB_REPOSITORY']}/issues/{number}"
+              target = json.loads(subprocess.check_output(["gh", "api", api]))
+              if "pull_request" in target or target["state"] != "open":
+                  raise SystemExit(f"#{number}번은 열린 이슈여야 합니다.")
+              print(f"Closes #{number}")
+          PY
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
@@ -34,5 +58,5 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Check format and lint
         run: python3 Tools/ci/style.py
-      - name: Run local checks
-        run: python3 -m unittest discover -s Tests -p "test_*.py" -v
+      - name: Compile C++20 with warnings as errors and run all portable tests
+        run: node Tests/runner/run.cjs all

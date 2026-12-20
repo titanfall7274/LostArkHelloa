@@ -33,7 +33,17 @@ def verify(write):
     frontend = tracked("*.cjs", "*.yml", "*.json")
     if frontend:
         run("prettier", "--write" if write else "--check", *frontend)
-    python = tracked("Tools/ci/*.py", "Tests/test_*.py")
+    helpers = tracked("Tools/*.cpp", "Tools/*.h")
+    if helpers:
+        flags = ["-i"] if write else ["--dry-run", "--Werror"]
+        run("clang-format", *flags, *helpers)
+    python = tracked(
+        "Tools/ci/*.py",
+        "Tools/qa/*.py",
+        "Tools/valtan_model/*.py",
+        "Tools/vanguard_model/*.py",
+        "Tests/test_*.py",
+    )
     run("ruff", "format", *([] if write else ["--check"]), *python)
     run("ruff", "check", *tracked("*.py"))
     check_whitespace(tracked("*.cpp", "*.h", "*.inl", "*.cs", "*.cmd", "*.py", "*.md", "*.ps1"))
