@@ -1,0 +1,17 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.uasset binary
+*.umap binary
+*.blend binary
+*.mesh binary
+*.portrait binary
+*.icon binary
+*.rig binary
+*.skin binary
+*.atlas binary
+*.bar binary
+*.source binary
+*.png binary
+*.jpg binary
+*.webp binary
