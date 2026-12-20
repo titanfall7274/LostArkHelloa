@@ -29,6 +29,19 @@ def validate(body, **target):
 
 
 class IssueLinks(unittest.TestCase):
+    def test_split_requires_remaining_work(self):
+        # given
+        split = "Part of #5"
+
+        # when
+        targets = validate(split + "\n남은 작업 모델과 게임 연결")
+        with self.assertRaises(SystemExit) as missing:
+            validate(split)
+
+        # then
+        self.assertEqual(targets, ["repos/sample/baltan/issues/5"])
+        self.assertIn("Closes", str(missing.exception))
+
     def test_closes_each_issue_once(self):
         # given
         body = "## 관련 이슈\r\nCloses #17\r\nCloses #19\r\nCloses #17"
