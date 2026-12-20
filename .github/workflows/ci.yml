@@ -20,7 +20,7 @@ jobs:
     name: Format, Lint & Test
     timeout-minutes: 10
     steps:
-      - name: Require Closes for an open issue in this repository
+      - name: Require an open issue and a closing or intermediate step
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -32,15 +32,18 @@ jobs:
               body = json.load(event)["pull_request"]["body"] or ""
           body = re.sub(r"<!--.*?(?:-->|$)", "", body, flags=re.S)
           body = re.sub(r"(?ms)^[ ]{0,3}(`{3,}|~{3,}).*?(?:^ *\1|\Z)", "", body)
-          numbers = set(re.findall(r"(?im)^ {0,3}Closes #([1-9][0-9]*)[ \t]*\r?$", body))
-          if not numbers or re.search(r"(?i)\bRefs\s+#", body):
+          completed = set(re.findall(r"(?im)^ {0,3}Closes #([1-9][0-9]*)[ \t]*\r?$", body))
+          partial = re.findall(r"(?im)^Part of #([1-9][0-9]*)[ \t]*\r?$", body)
+          pending = re.search(r"(?m)^남은 작업 +\S.*$", body)
+          valid_split = len(partial) == 1 and pending and not completed
+          if not (completed or valid_split) or re.search(r"(?i)\bRefs\s+#", body):
               raise SystemExit("PR 본문에 완료할 이슈를 Closes #번호 형식으로 한 줄씩 적어 주세요.")
-          for number in numbers:
+          for number in completed or partial:
               api = f"repos/{os.environ['GITHUB_REPOSITORY']}/issues/{number}"
               target = json.loads(subprocess.check_output(["gh", "api", api]))
               if "pull_request" in target or target["state"] != "open":
                   raise SystemExit(f"#{number}번은 열린 이슈여야 합니다.")
-              print(f"Closes #{number}")
+              print("Closes" if completed else "Part of", f"#{number}")
           PY
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -58,5 +61,7 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Check format and lint
         run: python3 Tools/ci/style.py
+      - name: Validate UE build inputs
+        run: python3 Tools/ci/check_project.py
       - name: Compile C++20 with warnings as errors and run all portable tests
         run: node Tests/runner/run.cjs all
