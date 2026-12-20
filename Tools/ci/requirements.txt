@@ -1,1 +1,2 @@
 ruff==0.11.12
+clang-format==18.1.8
