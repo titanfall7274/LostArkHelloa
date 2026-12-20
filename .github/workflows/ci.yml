@@ -1,0 +1,38 @@
+name: CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    name: Format, Lint & Test
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Check PR size, ancestry and conflicts
+        if: github.event_name == 'pull_request'
+        run: python3 Tools/ci/review.py "${{ github.event.pull_request.base.sha }}"
+      - name: Install formatters
+        run: |
+          python3 -m pip install --user --break-system-packages -r Tools/ci/requirements.txt
+          npm install --prefix "$RUNNER_TEMP/format" --ignore-scripts --no-audit --no-fund prettier@3.5.3
+          echo "$RUNNER_TEMP/format/node_modules/.bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Check format and lint
+        run: python3 Tools/ci/style.py
+      - name: Run local checks
+        run: python3 -m unittest discover -s Tests -p "test_*.py" -v
